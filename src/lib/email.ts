@@ -122,41 +122,144 @@ export function grahamLeadEmail(lead: Lead) {
   return { subject, text, html };
 }
 
+type NextStepCopy = {
+  /** Used in "Thanks so much for reaching out about ___". */
+  about: string;
+  /** Used in "an approximate date or week you'd like ___". */
+  timing: string;
+  /** Used in "attach a few photos of ___". `null` skips the photo ask. */
+  photos: string | null;
+  /** Used in the subject: "Next step for your ___ estimate". */
+  subject: string;
+};
+
+const NEXT_STEP_COPY: Record<string, NextStepCopy> = {
+  "pressure-washing": {
+    about: "pressure washing",
+    timing: "to have it done",
+    photos: "the areas you'd like cleaned, like your driveway, patio, or siding",
+    subject: "pressure washing",
+  },
+  "solar-panel-cleaning": {
+    about: "solar panel cleaning",
+    timing: "your panels cleaned",
+    photos: "your solar panels",
+    subject: "solar panel cleaning",
+  },
+  "trash-bin-cleaning": {
+    about: "garbage bin cleaning",
+    timing: "your first bin cleaning",
+    photos: null,
+    subject: "bin cleaning",
+  },
+  "permanent-christmas-lights": {
+    about: "permanent Christmas lights",
+    timing: "your lights installed",
+    photos: "your house showing where you'd like the lights",
+    subject: "permanent lights",
+  },
+  birdproofing: {
+    about: "birdproofing",
+    timing: "to have it done",
+    photos: "the spots where birds are getting in, like under your solar panels or along the roofline",
+    subject: "birdproofing",
+  },
+};
+
+const GENERIC_NEXT_STEP: NextStepCopy = {
+  about: "your project",
+  timing: "to have the work done",
+  photos: "the areas you'd like help with",
+  subject: "",
+};
+
+export function nextStepCopy(slug: string): NextStepCopy {
+  const key = slug.trim().toLowerCase();
+  return NEXT_STEP_COPY[key] || GENERIC_NEXT_STEP;
+}
+
+const HONORIFICS = new Set(["mr", "mrs", "ms", "miss", "mx", "dr"]);
+
+/**
+ * The form has one "Name" field. Greet by the first word, skipping a title
+ * like "Mr." Returns "" when there is nothing usable, so callers can fall back
+ * to "Hi there".
+ */
+export function firstName(fullName: string) {
+  const words = fullName.trim().split(/\s+/).filter(Boolean);
+  const word = words.find((w) => !HONORIFICS.has(w.replace(/\.$/, "").toLowerCase())) || "";
+  if (!/\p{L}/u.test(word)) return "";
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 export function customerConfirmationEmail(lead: Lead) {
   const service = serviceLabel(lead.service);
-  const method = contactMethodLabel(lead.preferredContact);
-  const subject = `We received your quote request — ${service}`;
+  const copy = nextStepCopy(lead.service);
+  const first = firstName(lead.name);
+  const greeting = first ? `Hi ${first},` : "Hi there,";
+  const subject = copy.subject
+    ? `Next step for your ${copy.subject} estimate`
+    : "Next step for your estimate";
+
+  const intro = `Thanks so much for reaching out about ${copy.about}! I'm looking forward to helping you out.`;
+  const ask =
+    "To get things moving, if you have a moment, just reply to this email with these two things:";
+  const askItems = ["Your address", `An approximate date or week you'd like ${copy.timing}`];
+  const photoLine = copy.photos
+    ? `If you'd like, you can also attach a few photos of ${copy.photos}. That's completely optional, but it helps me get a good idea of the project so I can give you an accurate estimate.`
+    : "";
+  const scheduleLine =
+    "If you have a specific date or week in mind, I'll do my best to accommodate it. It also helps me plan my projects ahead of time.";
+  const how = { text: " by text", call: " with a call", email: " by email" }[lead.preferredContact] || "";
+  const followUp = `Either way, I'll be in touch${how} soon.`;
+
   const text = [
-    `Hi ${lead.name},`,
+    greeting,
     "",
-    "Thanks for reaching out to Graham's Wash. Here's what we received:",
+    intro,
     "",
+    ask,
+    "",
+    ...askItems.map((item, i) => `${i + 1}. ${item}`),
+    "",
+    ...(photoLine ? [photoLine, ""] : []),
+    scheduleLine,
+    "",
+    followUp,
+    "",
+    "Thanks,",
+    "Graham",
+    "Graham's Wash",
+    "",
+    "---",
+    "What you sent:",
     `Service: ${service}`,
     `City: ${lead.city}`,
-    `We'll reply by: ${method.toLowerCase()}`,
-    lead.message ? `\nYour note:\n${lead.message}\n` : "",
-    "If you need to add anything, just reply to this email.",
-    "",
-    "Graham's Wash",
-    "Rocklin, CA",
-  ]
-    .filter((line) => line !== "")
-    .join("\n");
+    ...(lead.message ? [`Your note: ${lead.message}`] : []),
+  ].join("\n");
 
+  const p = 'style="margin:0 0 16px;font-size:15px;line-height:1.6;"';
   const html = wrapHtml(
-    `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Hi ${escapeHtml(lead.name)},</p>
-     <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Thanks for reaching out. Here's what we received:</p>
-     <p style="margin:0 0 4px;font-size:13px;color:#666666;">Service</p>
-     <p style="margin:0 0 16px;font-size:18px;line-height:1.4;font-weight:700;color:#111111;">${escapeHtml(service)}</p>
-     <p style="margin:0 0 4px;font-size:13px;color:#666666;">City</p>
-     <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">${escapeHtml(lead.city)}</p>
-     <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Graham will get back to you by ${escapeHtml(method.toLowerCase())}.</p>
-     ${
-       lead.message
-         ? `<p style="margin:0 0 4px;font-size:13px;color:#666666;">Your note</p><p style="margin:0 0 16px;font-size:15px;line-height:1.6;white-space:pre-wrap;">${escapeHtml(lead.message)}</p>`
-         : ""
-     }
-     <p style="margin:0;font-size:15px;line-height:1.6;">If you need to add anything, just reply to this email.</p>`,
+    `<p ${p}>${escapeHtml(greeting)}</p>
+     <p ${p}>${escapeHtml(intro)}</p>
+     <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">${escapeHtml(ask)}</p>
+     <ol style="margin:0 0 16px;padding-left:22px;font-size:15px;line-height:1.6;font-weight:700;color:#111111;">
+       ${askItems.map((item) => `<li style="margin:0 0 4px;">${escapeHtml(item)}</li>`).join("")}
+     </ol>
+     ${photoLine ? `<p ${p}>${escapeHtml(photoLine)}</p>` : ""}
+     <p ${p}>${escapeHtml(scheduleLine)}</p>
+     <p ${p}>${escapeHtml(followUp)}</p>
+     <p style="margin:0 0 28px;font-size:15px;line-height:1.6;">Thanks,<br/>Graham<br/>Graham's Wash</p>
+     <div style="padding:16px;background:#f6f8fb;border-radius:8px;">
+       <p style="margin:0 0 10px;font-size:13px;color:#666666;">What you sent</p>
+       <p style="margin:0 0 4px;font-size:14px;line-height:1.5;"><span style="color:#666666;">Service:</span> ${escapeHtml(service)}</p>
+       <p style="margin:0;font-size:14px;line-height:1.5;"><span style="color:#666666;">City:</span> ${escapeHtml(lead.city)}</p>
+       ${
+         lead.message
+           ? `<p style="margin:10px 0 0;font-size:14px;line-height:1.5;white-space:pre-wrap;"><span style="color:#666666;">Your note:</span> ${escapeHtml(lead.message)}</p>`
+           : ""
+       }
+     </div>`,
   );
 
   return { subject, text, html };
